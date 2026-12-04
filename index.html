@@ -49,14 +49,6 @@
               500: '#FF3EA5',
               600: '#E0248B',
               700: '#B8166F'
-            },
-            cobalt: {
-              50: '#EFF6F1',
-              100: '#E4EFE8',
-              500: '#2F6349',
-              600: '#1B3B2B',
-              700: '#153022',
-              800: '#10261B'
             }
           }
         }
@@ -89,48 +81,63 @@
       --pink-50: #FFF0F8;
       --bg-canvas: #F6EFE0;
       --surface-card: #FFFDF7;
-      --surface-glass: rgba(255, 253, 247, 0.86);
-      --ink-primary: #1B3B2B;
-      --ink-secondary: #436152;
+      --surface-base: #FFFDF7;
+      --surface-subtle: #F7F2E6;
+      --surface-glass: rgba(255, 253, 247, 0.9);
+      --ink-primary: #10261B;
+      --ink-secondary: #3E5A4C;
+      --text-primary: #10261B;
+      --text-secondary: #3E5A4C;
+      --text-muted: #556E61;
       --brand-blue: #1B3B2B;
       --brand-pink: #FF3EA5;
-      --border-hairline: rgba(27, 59, 43, 0.16);
-      --shadow-soft: 0 10px 30px -12px rgba(16, 38, 27, 0.1);
-      --shadow-blue: 0 16px 34px -10px rgba(27, 59, 43, 0.36);
+      --sem-70: #1F8A65;
+      --sem-40: #E0248B;
+      --sem-t40: #7E22CE;
+      --sem-warn: #B45309;
+      --sem-danger: #BE123C;
+      --radius-card: 18px;
+      --radius-control: 11px;
+      --border-subtle: rgba(27, 59, 43, 0.12);
+      --border-hairline: rgba(27, 59, 43, 0.14);
+      --border-strong: rgba(27, 59, 43, 0.24);
+      --shadow-soft: 0 1px 2px rgba(16, 38, 27, 0.04), 0 10px 28px -12px rgba(16, 38, 27, 0.09);
+      --shadow-blue: 0 16px 34px -10px rgba(27, 59, 43, 0.34);
     }
 
     *,
     *::before,
-    *::after,
-    html,
-    body,
-    input,
-    select,
-    textarea,
-    button,
-    code,
-    pre,
-    table,
-    th,
-    td,
-    .font-mono,
-    .font-sans,
-    .font-display {
+    *::after {
       box-sizing: border-box;
-      font-family: 'Sarabun', 'Noto Sans Thai', 'Tahoma', sans-serif !important;
-      font-feature-settings: "zero" 0 !important;
-      font-variant-numeric: tabular-nums normal !important;
     }
 
     html,
     body {
       margin: 0;
       padding: 0;
+      font-family: 'Sarabun', 'Noto Sans Thai', 'Tahoma', sans-serif;
+      font-feature-settings: "zero" 0;
       background-color: var(--bg-canvas);
-      color: var(--ink-primary);
-      line-height: 1.6;
+      color: var(--text-primary);
+      line-height: 1.55;
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
+    }
+
+    input,
+    select,
+    textarea,
+    button,
+    code,
+    pre {
+      font-family: inherit;
+      font-feature-settings: "zero" 0;
+    }
+
+    input[type="number"],
+    td,
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
     }
 
     ::selection {
@@ -537,11 +544,11 @@
       background: #DCF5EB;
       color: #134E39;
       border: 1px solid #1F8A65;
-      font-size: 9.5px;
-      font-weight: 800;
-      padding: 1px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
       border-radius: 9999px;
-      line-height: 1.3;
+      line-height: 1.25;
     }
 
     .badge-auto-edit {
@@ -552,11 +559,32 @@
       background: #E0F2FE;
       color: #0369A1;
       border: 1px solid #38BDF8;
-      font-size: 9.5px;
-      font-weight: 800;
-      padding: 1px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
       border-radius: 9999px;
-      line-height: 1.3;
+      line-height: 1.25;
+    }
+
+    .form-sticky-bar {
+      position: sticky;
+      bottom: 12px;
+      z-index: 25;
+      background: rgba(27, 59, 43, 0.96);
+      color: #FFFDF7;
+      border: 1px solid rgba(255, 62, 165, 0.4);
+      box-shadow: 0 14px 32px -10px rgba(16, 38, 27, 0.45);
+      border-radius: 18px;
+    }
+
+    body.mobile-preview-mode .liquid-glass {
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      background: rgba(255, 253, 247, 0.97);
+    }
+
+    body.mobile-preview-mode .form-sticky-bar {
+      bottom: 76px;
     }
 
     .inline-error-msg {
@@ -796,6 +824,16 @@
 
       #main-content-area {
         padding-bottom: 100px;
+      }
+
+      .liquid-glass {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        background: rgba(255, 253, 247, 0.97);
+      }
+
+      .form-sticky-bar {
+        bottom: 78px;
       }
     }
 
@@ -1327,9 +1365,6 @@
               <span>Import ข้อมูล</span>
             </button>
           </div>
-          <input id="system-import-file" type="file" accept=".json,application/json" class="hidden"
-            onchange="handleSystemImportFile(event)" />
-
           <button id="admin-users-btn" type="button" onclick="openUserManagementModal()"
             class="hidden w-full btn-pill bg-[#1B3B2B] hover:bg-[#10261B] text-[#FFFDF7] py-2 px-3 text-xs">
             <i data-lucide="users" class="w-3.5 h-3.5 text-[#FF3EA5]"></i>
@@ -1470,6 +1505,8 @@
         <span>สอบกลับ/อื่นๆ</span>
       </button>
     </nav>
+    <input id="system-import-file" type="file" accept=".json,application/json" class="sr-only" aria-label="เลือกไฟล์สำรองข้อมูล JSON"
+      onchange="handleSystemImportFile(event)" />
   </div>
 
   <!-- ================= ADMIN USER MANAGEMENT MODAL ================= -->
@@ -3071,17 +3108,42 @@
       });
     }
 
+    let _activeModalId = null;
+    let _lastModalTrigger = null;
+
+    function openAccessibleModal(modalId) {
+      const modal = document.getElementById(modalId);
+      if (!modal) return;
+      _lastModalTrigger = document.activeElement;
+      _activeModalId = modalId;
+      modal.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        const focusables = modal.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+        if (focusables.length > 0) focusables[0].focus();
+      });
+    }
+
+    function closeAccessibleModal(modalId) {
+      const modal = document.getElementById(modalId);
+      if (modal) modal.classList.add('hidden');
+      if (_activeModalId === modalId) _activeModalId = null;
+      if (_lastModalTrigger && typeof _lastModalTrigger.focus === 'function' && document.contains(_lastModalTrigger)) {
+        try { _lastModalTrigger.focus(); } catch (e) { }
+      }
+      _lastModalTrigger = null;
+    }
+
     function openUserManagementModal() {
       if (appState.currentUser?.role !== 'admin') {
         showToast('สิทธิ์ไม่เพียงพอ', 'เฉพาะบัญชี Admin เท่านั้นที่จัดการผู้ใช้งานได้', 'error');
         return;
       }
       renderUsersTable();
-      document.getElementById('user-modal').classList.remove('hidden');
+      openAccessibleModal('user-modal');
     }
 
     function closeUserManagementModal() {
-      document.getElementById('user-modal').classList.add('hidden');
+      closeAccessibleModal('user-modal');
     }
 
     function renderUsersTable() {
@@ -4051,10 +4113,14 @@
     // =========================================================================
     // 7B. FULL SYSTEM BACKUP & IMPORT JSON (AVAILABLE FOR ALL USERS)
     // =========================================================================
-    function exportSystemBackupJson() {
+    function buildSystemBackupPayload() {
       const now = new Date();
-      const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
-      const payload = {
+      const daysSnapshot = structuredCloneSafe(appState.days || {});
+      Object.entries(daysSnapshot).forEach(([k, d]) => {
+        if (d && typeof d === 'object' && !Array.isArray(d)) normalizeDayRecord(k, d);
+      });
+      const isAdmin = appState.currentUser?.role === 'admin';
+      return {
         format: 'liquor-stock-backup-v1',
         exportedAt: now.toISOString(),
         exportedBy: appState.currentUser?.username || 'unknown',
@@ -4068,11 +4134,18 @@
             tankLotHistory: appState.tankLotHistory,
             molassesSuppliers: appState.molassesSuppliers,
             pctLiquorConfig: appState.pctLiquorConfig,
-            days: appState.days
+            days: daysSnapshot
           },
-          users: getUsers()
+          users: isAdmin ? getUsers() : []
         }
       };
+    }
+
+    function exportSystemBackupJson() {
+      saveAppState();
+      const now = new Date();
+      const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+      const payload = buildSystemBackupPayload();
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -4096,16 +4169,30 @@
       const file = event?.target?.files?.[0];
       if (!file) return;
       const reader = new FileReader();
+      reader.onerror = () => {
+        showToast('ไม่สามารถอ่านไฟล์ได้', 'กรุณาตรวจสอบไฟล์ Backup และลองใหม่อีกครั้ง', 'error');
+        if (event?.target) event.target.value = '';
+      };
       reader.onload = (ev) => {
         try {
           const parsed = JSON.parse(String(ev.target.result || ''));
           const st = parsed?.data?.state || parsed?.state || parsed;
           if (!st || typeof st !== 'object' ||
-              !st.days || typeof st.days !== 'object' || Array.isArray(st.days) || Object.keys(st.days).length === 0 ||
+              !st.days || typeof st.days !== 'object' || Array.isArray(st.days) ||
               !st.openingBalances || typeof st.openingBalances !== 'object' || Array.isArray(st.openingBalances)) {
             throw new Error('โครงสร้างไฟล์ไม่ถูกต้อง (ไม่พบข้อมูล days หรือ openingBalances ที่สมบูรณ์)');
           }
-          const dayCount = Object.keys(st.days || {}).length;
+          const cleanDays = {};
+          Object.entries(st.days).forEach(([k, d]) => {
+            if (k && d && typeof d === 'object' && !Array.isArray(d)) {
+              cleanDays[k] = d;
+            }
+          });
+          const dayCount = Object.keys(cleanDays).length;
+          if (dayCount === 0) {
+            throw new Error('ไม่พบข้อมูลรายวันที่สมบูรณ์ในไฟล์ Backup');
+          }
+          const t40Count = Object.values(cleanDays).reduce((sum, d) => sum + (Array.isArray(d.transfers40) ? d.transfers40.filter((t) => (Number(t?.amount) || 0) > 0).length : 0), 0);
           const supplierCount = Array.isArray(st.molassesSuppliers) ? st.molassesSuppliers.length : 0;
           const holdCount = Object.values(st.holdTanks || {}).filter((v) => v?.held).length;
           const expTime = parsed.exportedAt ? new Date(parsed.exportedAt).toLocaleString('th-TH') : '-';
@@ -4118,7 +4205,8 @@
                 <div><b>ไฟล์:</b> ${escHtml(file.name)}</div>
                 <div><b>วันที่ Backup:</b> ${escHtml(expTime)} (โดย ${escHtml(parsed.exportedBy || '-')})</div>
                 <div><b>ข้อมูลรายวัน:</b> ${dayCount} วัน · <b>วันที่ Active:</b> ${escHtml(st.activeDate || '-')}</div>
-                <div><b>บริษัทกากน้ำตาล:</b> ${supplierCount || DEFAULT_MOLASSES_SUPPLIERS.length} บริษัท · <b>ถัง Hold:</b> ${holdCount} ถัง</div>
+                <div><b>รายการโอน 40° ระหว่างถัง:</b> ${t40Count} รายการ · <b>ถัง Hold:</b> ${holdCount} ถัง</div>
+                <div><b>บริษัทกากน้ำตาล:</b> ${supplierCount || DEFAULT_MOLASSES_SUPPLIERS.length} บริษัท</div>
                 <div class="text-[#B8166F] font-bold pt-1">⚠️ ข้อมูลปัจจุบันในเครื่องจะถูกแทนที่ด้วยข้อมูลจากไฟล์ Backup</div>
               </div>
             `,
@@ -4131,17 +4219,17 @@
             const openingDef = {};
             BASE_MASTER_TANKS.forEach((t) => { openingDef[t.id] = t.nov17; });
 
-            appState.activeDate = st.activeDate || Object.keys(st.days).sort().pop() || '2569-11-17';
+            appState.activeDate = st.activeDate || Object.keys(cleanDays).sort().pop() || '2569-11-17';
             appState.setupCompleted = st.setupCompleted !== undefined ? st.setupCompleted : true;
             appState.openingBalances = { ...openingDef, ...(st.openingBalances || {}) };
-            appState.holdTanks = st.holdTanks || {};
-            appState.tankConfigs = st.tankConfigs || {};
-            appState.tankLotHistory = { ...structuredCloneSafe(DEFAULT_TANK_LOT_HISTORY), ...(st.tankLotHistory || {}) };
+            appState.holdTanks = (st.holdTanks && typeof st.holdTanks === 'object' && !Array.isArray(st.holdTanks)) ? st.holdTanks : {};
+            appState.tankConfigs = (st.tankConfigs && typeof st.tankConfigs === 'object' && !Array.isArray(st.tankConfigs)) ? st.tankConfigs : {};
+            appState.tankLotHistory = { ...structuredCloneSafe(DEFAULT_TANK_LOT_HISTORY), ...((st.tankLotHistory && typeof st.tankLotHistory === 'object') ? st.tankLotHistory : {}) };
             appState.molassesSuppliers = Array.isArray(st.molassesSuppliers) && st.molassesSuppliers.length
               ? st.molassesSuppliers
               : structuredCloneSafe(DEFAULT_MOLASSES_SUPPLIERS);
-            appState.pctLiquorConfig = { ...DEFAULT_PCT_LIQUOR_CONFIG, ...(st.pctLiquorConfig || {}) };
-            appState.days = st.days;
+            appState.pctLiquorConfig = { ...DEFAULT_PCT_LIQUOR_CONFIG, ...((st.pctLiquorConfig && typeof st.pctLiquorConfig === 'object') ? st.pctLiquorConfig : {}) };
+            appState.days = cleanDays;
 
             Object.entries(appState.days).forEach(([k, d]) => {
               normalizeDayRecord(k, d);
@@ -4150,6 +4238,11 @@
               appState.activeDate = getSortedDates().pop() || '2569-11-17';
             }
             if (appState.traceFilter) appState.traceFilter.date = appState.activeDate;
+            if (appState.adminTrendFilter && appState.activeDate) {
+              appState.adminTrendFilter.monthKey = appState.activeDate.slice(0, 7);
+              appState.adminTrendFilter.endDate = appState.activeDate;
+            }
+            appState.activeFormStep = null;
 
             // Restore users safely (Admin only) while guaranteeing current signed-in user remains active
             const importedUsers = parsed?.data?.users;
@@ -5235,7 +5328,7 @@
           </div>
         </div>
       `;
-      modal.classList.remove('hidden');
+      openAccessibleModal('tank-modal');
       if (window.lucide) lucide.createIcons({ nodes: [box] });
     }
 
@@ -5264,7 +5357,7 @@
     }
 
     function closeTankModal() {
-      document.getElementById('tank-modal').classList.add('hidden');
+      closeAccessibleModal('tank-modal');
     }
 
     function toggleTankHold(tankId) {
@@ -6335,6 +6428,30 @@
             `}
           </div>
         </div>
+
+        <!-- Sticky Form Summary & Save Bar -->
+        ${(() => {
+          const allR = Object.values(recon.tankRows);
+          const negCnt = allR.filter((r) => r.ending < 0).length;
+          const overCnt = allR.filter((r) => r.ending > r.workingVol + 0.01 && r.building !== 'aging').length;
+          const lowCnt = allR.filter((r) => (r.building === 'b110' || r.building === 'b111') && r.ending >= 0 && r.ending < 20000).length;
+          return `
+            <div id="form-sticky-bar" class="form-sticky-bar px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 no-print">
+              <div data-out="sticky-form-summary" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                <span class="font-bold text-[#EFE6D1]">${escHtml(day.displayDate)}</span>
+                <span>คงเหลือ 70°: <b class="tabular-nums text-[#54D9AB]">${fmtNum(recon.summary70.ending)} L</b></span>
+                <span>คงเหลือ 40°: <b class="tabular-nums text-[#FF66B8]">${fmtNum(recon.summary40.ending)} L</b></span>
+                ${recon.transfer40Total > 0 ? `<span>โอน 40°: <b class="tabular-nums text-purple-200">${fmtNum(recon.transfer40Total)} L</b></span>` : ''}
+                ${negCnt > 0 ? `<span class="badge-single-line px-2 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-bold">ติดลบ ${negCnt} ถัง</span>` : ''}
+                ${overCnt > 0 ? `<span class="badge-single-line px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[11px] font-bold">เกินความจุ ${overCnt} ถัง</span>` : ''}
+                ${lowCnt > 0 ? `<span class="badge-single-line px-2 py-0.5 rounded-full bg-[#EFE6D1] text-[#1B3B2B] text-[11px] font-bold">ค้างต่ำกว่า 20K: ${lowCnt} ถัง</span>` : ''}
+              </div>
+              <button type="button" onclick="saveDailyFormExplicit()" class="btn-pill bg-[#FF3EA5] hover:bg-[#E0248B] text-white px-4 py-2 text-xs shadow-md shrink-0">
+                <i data-lucide="check-circle-2" class="w-4 h-4"></i> บันทึกและตรวจสอบกระทบยอด
+              </button>
+            </div>
+          `;
+        })()}
       `;
     }
 
@@ -6601,6 +6718,7 @@
         const tRow = recon.tankRows[dt.tankId] || { opening: 0, workingVol: 620000, ending: 0, colI: 0 };
         const availBeforeReceive = Math.max(0, tRow.workingVol - (tRow.opening - tRow.colI));
         const isOverCap = tRow.ending > tRow.workingVol;
+        if (distAmtInp) distAmtInp.classList.toggle('is-error', isOverCap);
         setHtml(`distTgt-${idx}-stats`,
           `<span><span class="badge-auto-ro mr-1">อัตโนมัติ</span> ยกมา: <b>${fmtNum(tRow.opening)} L</b> · ว่างรับได้: <b class="text-blue-700">${fmtNum(availBeforeReceive)} L</b></span>` +
           `<span class="font-bold ${isOverCap ? 'text-rose-600' : 'text-emerald-700'}">คงเหลือหลังรับ: ${fmtNum(tRow.ending)} / ${fmtNum(tRow.workingVol)} L ${isOverCap ? '⚠️ เกินความจุถัง!' : ''}</span>`
@@ -6622,6 +6740,8 @@
       (day.transfers70 || []).forEach((tr, idx) => {
         const fromRow = recon.tankRows[tr.fromTankId] || { ending: 0 };
         const toRow = recon.tankRows[tr.toTankId] || { ending: 0, workingVol: 100000 };
+        const tr70Inp = formEl.querySelector(`[data-fk="tr70-${idx}-amount"]`);
+        if (tr70Inp) tr70Inp.classList.toggle('is-error', fromRow.ending < 0 || toRow.ending > (toRow.workingVol || 100000));
         setHtml(`tr70-${idx}-stats`,
           `<span><span class="badge-auto-ro mr-1">อัตโนมัติ</span> ต้นทาง ${escHtml(tr.fromTankId)}: เหลือ <b class="${fromRow.ending < 20000 ? 'text-rose-600' : 'text-emerald-700'}">${fmtNum(fromRow.ending)} L</b></span>` +
           `<span>ปลายทาง ${escHtml(tr.toTankId)}: เหลือ <b class="${toRow.ending < 20000 ? 'text-rose-600' : 'text-emerald-700'}">${fmtNum(toRow.ending)}</b> / ${fmtNum(toRow.workingVol || 100000)} L</span>`
@@ -6641,6 +6761,8 @@
         const fromRow = recon.tankRows[tr.fromTankId] || { ending: 0 };
         const toRow = recon.tankRows[tr.toTankId] || { ending: 0, workingVol: 110000 };
         const overCap = toRow.ending > toRow.workingVol;
+        const tr40Inp = formEl.querySelector(`[data-fk="tr40-${idx}-amount"]`);
+        if (tr40Inp) tr40Inp.classList.toggle('is-error', fromRow.ending < 0 || overCap);
         setHtml(`tr40-${idx}-stats`,
           `<span><span class="badge-auto-ro mr-1">อัตโนมัติ</span> ต้นทาง ${escHtml(tr.fromTankId)}: เหลือ <b class="${fromRow.ending < 0 ? 'text-rose-700' : (fromRow.ending < 20000 ? 'text-amber-800' : 'text-emerald-700')}">${fmtNum(fromRow.ending)} L</b>${fromRow.ending < 0 ? ' ⚠️ ติดลบ!' : (fromRow.ending < 20000 ? ' (ต่ำกว่า 20,000 L)' : '')}</span>` +
           `<span>ปลายทาง ${escHtml(tr.toTankId)}: เหลือ <b class="${overCap ? 'text-rose-700' : 'text-emerald-700'}">${fmtNum(toRow.ending)}</b> / ${fmtNum(toRow.workingVol || 110000)} L${overCap ? ' ⚠️ เกินความจุถัง!' : ''}</span>`
@@ -6650,6 +6772,20 @@
           setSelectTexts(`tr40-${idx}-toTankId`, (tid) => `${tid} (เหลือ ${fmtNum(recon.tankRows[tid]?.ending || 0)} L)${appState.holdTanks[tid]?.held ? ' [Hold]' : ''}`);
         }
       });
+
+      const allR = Object.values(recon.tankRows);
+      const negCnt = allR.filter((r) => r.ending < 0).length;
+      const overCnt = allR.filter((r) => r.ending > r.workingVol + 0.01 && r.building !== 'aging').length;
+      const lowCnt = allR.filter((r) => (r.building === 'b110' || r.building === 'b111') && r.ending >= 0 && r.ending < 20000).length;
+      setHtml('sticky-form-summary',
+        `<span class="font-bold text-[#EFE6D1]">${escHtml(day.displayDate)}</span>` +
+        `<span>คงเหลือ 70°: <b class="tabular-nums text-[#54D9AB]">${fmtNum(recon.summary70.ending)} L</b></span>` +
+        `<span>คงเหลือ 40°: <b class="tabular-nums text-[#FF66B8]">${fmtNum(recon.summary40.ending)} L</b></span>` +
+        (recon.transfer40Total > 0 ? `<span>โอน 40°: <b class="tabular-nums text-purple-200">${fmtNum(recon.transfer40Total)} L</b></span>` : '') +
+        (negCnt > 0 ? `<span class="badge-single-line px-2 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-bold">ติดลบ ${negCnt} ถัง</span>` : '') +
+        (overCnt > 0 ? `<span class="badge-single-line px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[11px] font-bold">เกินความจุ ${overCnt} ถัง</span>` : '') +
+        (lowCnt > 0 ? `<span class="badge-single-line px-2 py-0.5 rounded-full bg-[#EFE6D1] text-[#1B3B2B] text-[11px] font-bold">ค้างต่ำกว่า 20K: ${lowCnt} ถัง</span>` : '')
+      );
     }
 
     // Form State Mutators (Live Update with Focus Preservation)
@@ -10062,6 +10198,21 @@
         const tm = document.getElementById('tank-modal');
         if (um && !um.classList.contains('hidden')) closeUserManagementModal();
         if (tm && !tm.classList.contains('hidden')) closeTankModal();
+      } else if (e.key === 'Tab' && _activeModalId) {
+        const modal = document.getElementById(_activeModalId);
+        if (!modal || modal.classList.contains('hidden')) return;
+        const focusables = Array.from(modal.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+          .filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     });
 
