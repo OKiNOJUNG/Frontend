@@ -2007,10 +2007,90 @@
         d.distillation = { d1: 0, d2: 0, d3: 0, d4: 0, targetTankId: '640/6', targetTanks: [{ tankId: '640/6', amount: 0 }] };
       }
       normalizeDistillationTargets(d.distillation);
-      if (!d.distillation.molassesSupplier) {
-        d.distillation.molassesSupplier = (appState.molassesSuppliers && appState.molassesSuppliers[0]?.name) || 'บมจ. น้ำตาลมิตรผล';
-      }
+      syncMolassesFields(d.distillation);
       return d;
+    }
+
+    function getDefaultMolassesSupplierName() {
+      return (appState.molassesSuppliers && appState.molassesSuppliers[0]?.name) || 'บมจ. น้ำตาลมิตรผล';
+    }
+
+    function getMolassesSuppliersList(obj) {
+      const out = [];
+      const pushClean = (v) => {
+        const s = String(v || '').trim();
+        if (s && !out.includes(s)) out.push(s);
+      };
+      if (obj && Array.isArray(obj.molassesSuppliers) && obj.molassesSuppliers.length) {
+        obj.molassesSuppliers.forEach(pushClean);
+      } else if (obj && typeof obj.molassesSupplier === 'string' && obj.molassesSupplier.trim()) {
+        obj.molassesSupplier.split(/\s*\+\s*/).forEach(pushClean);
+      }
+      return out.length ? out : [getDefaultMolassesSupplierName()];
+    }
+
+    function formatMolassesSuppliers(listOrObj) {
+      const arr = Array.isArray(listOrObj)
+        ? listOrObj.map((x) => String(x || '').trim()).filter(Boolean)
+        : getMolassesSuppliersList(listOrObj);
+      return arr.join(' + ');
+    }
+
+    function syncMolassesFields(obj, list = null) {
+      if (!obj || typeof obj !== 'object') return [];
+      const clean = [];
+      (Array.isArray(list) ? list : getMolassesSuppliersList(obj)).forEach((v) => {
+        const s = String(v || '').trim();
+        if (s && !clean.includes(s)) clean.push(s);
+      });
+      if (clean.length === 0) clean.push(getDefaultMolassesSupplierName());
+      obj.molassesSuppliers = clean;
+      obj.molassesSupplier = clean.join(' + ');
+      return clean;
+    }
+
+    function normalizeTankLotHistory(lotMap) {
+      if (!lotMap || typeof lotMap !== 'object') return;
+      Object.values(lotMap).forEach((lh) => {
+        if (lh && typeof lh === 'object') syncMolassesFields(lh);
+      });
+    }
+
+    function sanitizeMolassesMasterList(raw) {
+      const seen = new Set();
+      const clean = [];
+      if (Array.isArray(raw)) {
+        raw.forEach((s, i) => {
+          const name = (s && typeof s === 'object' ? String(s.name || '') : '').trim();
+          if (!name) return;
+          const key = name.toLowerCase();
+          if (seen.has(key)) return;
+          seen.add(key);
+          clean.push({
+            id: (typeof s.id === 'string' && s.id.trim()) ? s.id.trim() : `mol-${i + 1}`,
+            name,
+            note: String(s.note || '').trim()
+          });
+        });
+      }
+      return clean.length ? clean : structuredCloneSafe(DEFAULT_MOLASSES_SUPPLIERS);
+    }
+
+    function mergeTankLotHistory(raw) {
+      const base = structuredCloneSafe(DEFAULT_TANK_LOT_HISTORY);
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        Object.entries(raw).forEach(([tid, val]) => {
+          if (tid && val && typeof val === 'object' && !Array.isArray(val)) {
+            const merged = { ...(base[tid] || {}), ...val };
+            if (!Array.isArray(val.molassesSuppliers) || val.molassesSuppliers.length === 0) {
+              delete merged.molassesSuppliers;
+            }
+            base[tid] = merged;
+          }
+        });
+      }
+      normalizeTankLotHistory(base);
+      return base;
     }
 
     function showToast(title, message = '', type = 'info') {
@@ -2126,10 +2206,8 @@
           appState.openingBalances = { ...opening, ...(parsed.openingBalances || {}) };
           appState.holdTanks = parsed.holdTanks || defaultState.holdTanks;
           appState.tankConfigs = parsed.tankConfigs || {};
-          appState.tankLotHistory = { ...structuredCloneSafe(DEFAULT_TANK_LOT_HISTORY), ...(parsed.tankLotHistory || {}) };
-          appState.molassesSuppliers = Array.isArray(parsed.molassesSuppliers) && parsed.molassesSuppliers.length
-            ? parsed.molassesSuppliers
-            : structuredCloneSafe(DEFAULT_MOLASSES_SUPPLIERS);
+          appState.molassesSuppliers = sanitizeMolassesMasterList(parsed.molassesSuppliers);
+          appState.tankLotHistory = mergeTankLotHistory(parsed.tankLotHistory);
           appState.pctLiquorConfig = { ...DEFAULT_PCT_LIQUOR_CONFIG, ...(parsed.pctLiquorConfig || {}) };
           appState.days = parsed.days && Object.keys(parsed.days).length ? parsed.days : defaultState.days;
           Object.entries(appState.days).forEach(([k, d]) => {
@@ -2154,6 +2232,8 @@
       appState.molassesSuppliers = defaultState.molassesSuppliers;
       appState.pctLiquorConfig = structuredCloneSafe(DEFAULT_PCT_LIQUOR_CONFIG);
       appState.days = defaultState.days;
+      normalizeTankLotHistory(appState.tankLotHistory);
+      Object.entries(appState.days).forEach(([k, d]) => normalizeDayRecord(k, d));
       appState.setupCompleted = defaultState.setupCompleted;
       applyTankConfigsToMaster();
       saveAppState();
@@ -2860,7 +2940,8 @@
           .filter((dt) => Number(dt.amount) > 0)
           .map((dt) => `${dt.tankId} (${fmtNum(dt.amount)} L)`)
           .join(' · ') || 'ยังไม่ระบุถัง';
-        const molName = dist.molassesSupplier || 'ไม่ระบุบริษัทกากน้ำตาล';
+        const molList = getMolassesSuppliersList(dist);
+        const molName = formatMolassesSuppliers(molList) || 'ไม่ระบุบริษัทกากน้ำตาล';
         tx.push({
           id: 'TX-DIST',
           category: 'รับกลั่น 70°',
@@ -2871,7 +2952,7 @@
           amount: distTotal,
           degree: '70°',
           sapOrder: 'Distillation Daily',
-          note: `D1: ${fmtNum(dist.d1)} · D2: ${fmtNum(dist.d2)} · D3: ${fmtNum(dist.d3)} · D4: ${fmtNum(dist.d4)} · กากน้ำตาล: ${molName}`
+          note: `D1: ${fmtNum(dist.d1)} · D2: ${fmtNum(dist.d2)} · D3: ${fmtNum(dist.d3)} · D4: ${fmtNum(dist.d4)} · กากน้ำตาล${molList.length > 1 ? ` (ผสม ${molList.length} แหล่ง)` : ''}: ${molName}`
         });
       }
 
@@ -3652,7 +3733,8 @@
         },
         distillation: {
           d1: 0, d2: 0, d3: 0, d4: 0,
-          molassesSupplier: (appState.molassesSuppliers && appState.molassesSuppliers[0]?.name) || 'บมจ. น้ำตาลมิตรผล',
+          molassesSupplier: getDefaultMolassesSupplierName(),
+          molassesSuppliers: [getDefaultMolassesSupplierName()],
           targetTankId: '640/6',
           targetTanks: [{ tankId: '640/6', amount: 0 }]
         },
@@ -3749,7 +3831,8 @@
       }).then((res) => {
         if (!res.isConfirmed) return;
         const startBatchNo = getSuggestedStartBatchNo(day.date);
-        const supplier = day.distillation?.molassesSupplier || (appState.molassesSuppliers && appState.molassesSuppliers[0]?.name) || 'บมจ. น้ำตาลมิตรผล';
+        const supplierList = getMolassesSuppliersList(day.distillation);
+        const supplier = formatMolassesSuppliers(supplierList);
         const targetTid = day.distillation?.targetTankId || '640/6';
 
         day.bottling = {
@@ -3783,6 +3866,7 @@
         day.distillation = {
           d1: 0, d2: 0, d3: 0, d4: 0,
           molassesSupplier: supplier,
+          molassesSuppliers: supplierList,
           targetTankId: targetTid,
           targetTanks: [{ tankId: targetTid, amount: 0 }]
         };
@@ -4119,6 +4203,8 @@
       Object.entries(daysSnapshot).forEach(([k, d]) => {
         if (d && typeof d === 'object' && !Array.isArray(d)) normalizeDayRecord(k, d);
       });
+      const lotHistorySnapshot = structuredCloneSafe(appState.tankLotHistory || {});
+      normalizeTankLotHistory(lotHistorySnapshot);
       const isAdmin = appState.currentUser?.role === 'admin';
       return {
         format: 'liquor-stock-backup-v1',
@@ -4131,8 +4217,8 @@
             openingBalances: appState.openingBalances,
             holdTanks: appState.holdTanks,
             tankConfigs: appState.tankConfigs,
-            tankLotHistory: appState.tankLotHistory,
-            molassesSuppliers: appState.molassesSuppliers,
+            tankLotHistory: lotHistorySnapshot,
+            molassesSuppliers: sanitizeMolassesMasterList(appState.molassesSuppliers),
             pctLiquorConfig: appState.pctLiquorConfig,
             days: daysSnapshot
           },
@@ -4193,7 +4279,12 @@
             throw new Error('ไม่พบข้อมูลรายวันที่สมบูรณ์ในไฟล์ Backup');
           }
           const t40Count = Object.values(cleanDays).reduce((sum, d) => sum + (Array.isArray(d.transfers40) ? d.transfers40.filter((t) => (Number(t?.amount) || 0) > 0).length : 0), 0);
-          const supplierCount = Array.isArray(st.molassesSuppliers) ? st.molassesSuppliers.length : 0;
+          const cleanMasterSuppliers = sanitizeMolassesMasterList(st.molassesSuppliers);
+          const supplierCount = cleanMasterSuppliers.length;
+          const multiMolDaysCount = Object.values(cleanDays).filter((d) => getMolassesSuppliersList(d?.distillation).length > 1).length;
+          const multiMolLotsCount = (st.tankLotHistory && typeof st.tankLotHistory === 'object' && !Array.isArray(st.tankLotHistory))
+            ? Object.values(st.tankLotHistory).filter((lh) => lh && typeof lh === 'object' && !Array.isArray(lh) && getMolassesSuppliersList(lh).length > 1).length
+            : 0;
           const holdCount = Object.values(st.holdTanks || {}).filter((v) => v?.held).length;
           const expTime = parsed.exportedAt ? new Date(parsed.exportedAt).toLocaleString('th-TH') : '-';
 
@@ -4206,7 +4297,7 @@
                 <div><b>วันที่ Backup:</b> ${escHtml(expTime)} (โดย ${escHtml(parsed.exportedBy || '-')})</div>
                 <div><b>ข้อมูลรายวัน:</b> ${dayCount} วัน · <b>วันที่ Active:</b> ${escHtml(st.activeDate || '-')}</div>
                 <div><b>รายการโอน 40° ระหว่างถัง:</b> ${t40Count} รายการ · <b>ถัง Hold:</b> ${holdCount} ถัง</div>
-                <div><b>บริษัทกากน้ำตาล:</b> ${supplierCount || DEFAULT_MOLASSES_SUPPLIERS.length} บริษัท</div>
+                <div><b>บริษัทกากน้ำตาล:</b> ${supplierCount} บริษัท${multiMolDaysCount > 0 ? ` · <b>วันผสมหลายแหล่ง:</b> ${multiMolDaysCount} วัน` : ''}${multiMolLotsCount > 0 ? ` · <b>Lot ผสมหลายแหล่ง:</b> ${multiMolLotsCount} ถัง` : ''}</div>
                 <div class="text-[#B8166F] font-bold pt-1">⚠️ ข้อมูลปัจจุบันในเครื่องจะถูกแทนที่ด้วยข้อมูลจากไฟล์ Backup</div>
               </div>
             `,
@@ -4224,11 +4315,9 @@
             appState.openingBalances = { ...openingDef, ...(st.openingBalances || {}) };
             appState.holdTanks = (st.holdTanks && typeof st.holdTanks === 'object' && !Array.isArray(st.holdTanks)) ? st.holdTanks : {};
             appState.tankConfigs = (st.tankConfigs && typeof st.tankConfigs === 'object' && !Array.isArray(st.tankConfigs)) ? st.tankConfigs : {};
-            appState.tankLotHistory = { ...structuredCloneSafe(DEFAULT_TANK_LOT_HISTORY), ...((st.tankLotHistory && typeof st.tankLotHistory === 'object') ? st.tankLotHistory : {}) };
-            appState.molassesSuppliers = Array.isArray(st.molassesSuppliers) && st.molassesSuppliers.length
-              ? st.molassesSuppliers
-              : structuredCloneSafe(DEFAULT_MOLASSES_SUPPLIERS);
-            appState.pctLiquorConfig = { ...DEFAULT_PCT_LIQUOR_CONFIG, ...((st.pctLiquorConfig && typeof st.pctLiquorConfig === 'object') ? st.pctLiquorConfig : {}) };
+            appState.molassesSuppliers = cleanMasterSuppliers;
+            appState.tankLotHistory = mergeTankLotHistory(st.tankLotHistory);
+            appState.pctLiquorConfig = { ...DEFAULT_PCT_LIQUOR_CONFIG, ...((st.pctLiquorConfig && typeof st.pctLiquorConfig === 'object' && !Array.isArray(st.pctLiquorConfig)) ? st.pctLiquorConfig : {}) };
             appState.days = cleanDays;
 
             Object.entries(appState.days).forEach(([k, d]) => {
@@ -4350,7 +4439,8 @@
             if (r.colG + r.colH + r.colI > 0) dis40Details.push({ tankId: r.id, amount: r.colG + r.colH + r.colI, action: r.badges.find((b) => b.includes('จ่าย') || b === 'ตกพื้น') || 'จ่ายออก 40°' });
           }
         });
-        const distMol = recon.day.distillation?.molassesSupplier;
+        const distMolList = getMolassesSuppliersList(recon.day.distillation);
+        const distMol = formatMolassesSuppliers(distMolList);
         if (distMol && recon.distTotal > 0) prevSupplier = distMol;
         byDate[dKey] = {
           dateKey: dKey,
@@ -5057,6 +5147,17 @@
               <div class="mt-2.5">
                 <div class="text-xl sm:text-2xl lg:text-[1.75rem] font-extrabold tabular-nums text-[#1B3B2B] leading-tight truncate">${fmtNum(recon.distTotal)} <span class="text-xs sm:text-sm font-bold text-[#436152]">L</span></div>
                 <div class="text-xs sm:text-sm font-semibold text-[#436152] mt-1.5">ลงถังโรงบ่ม: <b class="text-[#1F8A65]">${escHtml(distTargetsLabel)}</b></div>
+                ${(() => {
+                  const mList = getMolassesSuppliersList(recon.day.distillation);
+                  return `
+                    <div class="mt-1.5 pt-1.5 border-t border-[#1B3B2B]/10 text-[11px] text-[#3E5A4C]">
+                      <div class="font-bold mb-1">กากน้ำตาล${mList.length > 1 ? ` (ผสม ${mList.length} แหล่ง)` : ''}:</div>
+                      <div class="flex flex-wrap gap-1">
+                        ${mList.map((m) => `<span class="px-1.5 py-0.5 rounded-md bg-[#FFE3F2]/75 text-[#9D115D] border border-[#FF3EA5]/25 font-bold leading-tight">${escHtml(m)}</span>`).join('')}
+                      </div>
+                    </div>
+                  `;
+                })()}
               </div>
             </div>
 
@@ -5258,6 +5359,42 @@
           <div class="grid grid-cols-2 px-3 py-2 border-b border-slate-100"><span>จ่าย อื่นๆ/โอน (I)</span><span class="text-right text-orange-700">-${fmtNum(t.colI)} L</span></div>
           <div class="grid grid-cols-2 px-3 py-2 bg-slate-50 font-semibold"><span>ความจุคงเหลือรับได้อีก (Remaining Cap)</span><span class="text-right text-blue-700">${fmtNum(t.remainingCap)} L</span></div>
         </div>
+
+        ${(() => {
+          const receivedDistToday = t.building === 'aging' && (recon.distTargets || []).some((dt) => dt.tankId === t.id && (Number(dt.amount) || 0) > 0);
+          if (receivedDistToday) {
+            const mList = getMolassesSuppliersList(recon.day.distillation);
+            return `
+              <div class="rounded-2xl p-3.5 bg-[#FFF0F8]/80 border border-[#FF3EA5]/30 space-y-1.5 mb-4 text-xs">
+                <div class="font-bold text-[#9D115D] flex items-center gap-1.5">
+                  <i data-lucide="factory" class="w-4 h-4 text-[#E0248B]"></i>
+                  <span>บริษัทกากน้ำตาลที่ใช้กลั่นรับวันนี้${mList.length > 1 ? ` (ผสม ${mList.length} แหล่ง)` : ''}</span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${mList.map((m, i) => `<span class="px-2 py-0.5 rounded-full bg-white border border-[#FF3EA5]/35 text-[#1B3B2B] font-bold text-[11px]">${mList.length > 1 ? `${i + 1}. ` : ''}${escHtml(m)}</span>`).join('')}
+                </div>
+              </div>
+            `;
+          }
+          if (t.building === 'b111') {
+            const lh = (appState.tankLotHistory && appState.tankLotHistory[t.id]) || DEFAULT_TANK_LOT_HISTORY[t.id];
+            if (lh) {
+              const mList = getMolassesSuppliersList(lh);
+              return `
+                <div class="rounded-2xl p-3.5 bg-[#EFE6D1]/55 border border-[#1B3B2B]/15 space-y-1.5 mb-4 text-xs">
+                  <div class="font-bold text-[#1B3B2B] flex items-center gap-1.5">
+                    <i data-lucide="factory" class="w-4 h-4 text-[#E0248B]"></i>
+                    <span>แหล่งกากน้ำตาลต้นทางของ Lot ถังนี้${mList.length > 1 ? ` (ผสม ${mList.length} แหล่ง)` : ''}</span>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${mList.map((m, i) => `<span class="px-2 py-0.5 rounded-full bg-[#FFFDF7] border border-[#FF3EA5]/35 text-[#9D115D] font-bold text-[11px]">${mList.length > 1 ? `${i + 1}. ` : ''}${escHtml(m)}</span>`).join('')}
+                  </div>
+                </div>
+              `;
+            }
+          }
+          return '';
+        })()}
 
         ${((t.transfers40Out && t.transfers40Out.length > 0) || (t.transfers40In && t.transfers40In.length > 0)) ? `
           <div class="rounded-2xl p-3.5 bg-purple-50/80 border border-purple-200 space-y-2 mb-4 text-xs">
@@ -6167,17 +6304,28 @@
                 <span class="contents" data-out="dist-total-badge2">${renderSpiritBadge('สุราขาว 70 ดีกรี', 70, `รวม D1–D4: ${fmtNum(recon.distTotal)} L`)}</span>
               </div>
 
-              <!-- Molasses Supplier Dropdown + Add / Edit -->
-              <div class="p-3 rounded-xl bg-[#EFE6D1]/65 border border-[#1B3B2B]/15 space-y-2">
+              <!-- Multi-Molasses Supplier Selectors (Supports 1-4+ blended sources per lot) -->
+              ${(() => {
+          const list = Array.isArray(appState.molassesSuppliers) && appState.molassesSuppliers.length
+            ? appState.molassesSuppliers
+            : DEFAULT_MOLASSES_SUPPLIERS;
+          const selectedMols = syncMolassesFields(day.distillation);
+          return `
+              <div class="p-3 rounded-xl bg-[#EFE6D1]/65 border border-[#1B3B2B]/15 space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <label for="dist-molasses-select" class="text-xs font-extrabold text-[#1B3B2B] flex items-center gap-1.5">
+                  <label for="dist-molasses-select" class="text-xs font-extrabold text-[#1B3B2B] flex items-center gap-1.5 flex-wrap">
                     <i data-lucide="factory" class="w-4 h-4 text-[#E0248B]"></i>
                     <span>บริษัทกากน้ำตาลที่ใช้กลั่นรับ (ใช้สอบกลับข้างขวด)</span>
+                    <span class="badge-single-line px-2 py-0.5 rounded-full text-[11px] font-bold ${selectedMols.length > 1 ? 'bg-[#FFE3F2] text-[#9D115D] border border-[#FF3EA5]/40' : 'bg-[#FFFDF7] text-[#3E5A4C] border border-[#1B3B2B]/15'}">${selectedMols.length > 1 ? `ผสม ${selectedMols.length} แหล่ง` : '1 แหล่ง'}</span>
                   </label>
-                  <div class="flex items-center gap-1.5">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" id="btn-add-dist-molasses-row" onclick="addDistillationMolassesRow()"
+                      class="btn-pill bg-[#1B3B2B] hover:bg-[#10261B] text-[#FFFDF7] px-2.5 py-1 text-[11px]">
+                      <i data-lucide="plus-circle" class="w-3.5 h-3.5 text-[#54D9AB]"></i> เพิ่มแหล่งกากน้ำตาล
+                    </button>
                     <button type="button" onclick="openAddMolassesSupplierModal()"
                       class="btn-pill bg-[#FF3EA5] hover:bg-[#E0248B] text-white px-2.5 py-1 text-[11px]">
-                      <i data-lucide="plus" class="w-3.5 h-3.5"></i> เพิ่มบริษัท
+                      <i data-lucide="plus" class="w-3.5 h-3.5"></i> เพิ่มชื่อบริษัทใหม่
                     </button>
                     <button type="button" onclick="openManageMolassesSuppliersModal()"
                       class="btn-pill bg-[#FFFDF7] hover:bg-[#E4EFE8] text-[#1B3B2B] border border-[#1B3B2B]/20 px-2.5 py-1 text-[11px]">
@@ -6185,21 +6333,39 @@
                     </button>
                   </div>
                 </div>
-                <select id="dist-molasses-select" data-fk="dist-molasses" class="field-input text-xs font-bold"
-                  onchange="updateDistillationMolasses(this.value)">
-                  ${(() => {
-          const list = Array.isArray(appState.molassesSuppliers) && appState.molassesSuppliers.length
-            ? appState.molassesSuppliers
-            : DEFAULT_MOLASSES_SUPPLIERS;
-          const curMol = day.distillation.molassesSupplier || list[0]?.name || '';
-          const hasCur = list.some((s) => s.name === curMol);
-          return [
-            ...(curMol && !hasCur ? [`<option value="${escHtml(curMol)}" selected>${escHtml(curMol)}</option>`] : []),
-            ...list.map((s) => `<option value="${escHtml(s.name)}" ${s.name === curMol ? 'selected' : ''}>${escHtml(s.name)}${s.note ? ` (${escHtml(s.note)})` : ''}</option>`)
-          ].join('');
-        })()}
-                </select>
+                <div class="space-y-1.5">
+                  ${selectedMols.map((curMol, mIdx) => {
+            const hasCur = list.some((s) => s.name === curMol);
+            const optsHtml = [
+              ...(curMol && !hasCur ? [`<option value="${escHtml(curMol)}" selected>${escHtml(curMol)}</option>`] : []),
+              ...list.map((s) => `<option value="${escHtml(s.name)}" ${s.name === curMol ? 'selected' : ''}>${escHtml(s.name)}${s.note ? ` (${escHtml(s.note)})` : ''}</option>`)
+            ].join('');
+            return `
+                    <div class="flex items-center gap-2">
+                      <span class="badge-single-line px-2 py-1 rounded-lg bg-[#FFFDF7] border border-[#1B3B2B]/15 text-[11px] font-bold text-[#3E5A4C] shrink-0">แหล่งที่ ${mIdx + 1}</span>
+                      <select ${mIdx === 0 ? 'id="dist-molasses-select"' : ''} data-fk="dist-molasses-${mIdx}" class="field-input text-xs font-bold flex-1"
+                        onchange="updateDistillationMolassesRow(${mIdx}, this.value)">
+                        ${optsHtml}
+                      </select>
+                      ${selectedMols.length > 1 ? `
+                        <button type="button" onclick="removeDistillationMolassesRow(${mIdx})" title="ลบแหล่งกากน้ำตาลนี้"
+                          aria-label="ลบแหล่งกากน้ำตาลที่ ${mIdx + 1}"
+                          class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 shrink-0">
+                          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                        </button>
+                      ` : ''}
+                    </div>
+                  `;
+          }).join('')}
+                </div>
+                ${selectedMols.length > 1 ? `
+                  <div class="text-[11px] text-[#3E5A4C] bg-[#FFFDF7]/85 px-2.5 py-1.5 rounded-lg border border-[#1B3B2B]/10">
+                    <b>แหล่งที่ใช้ใน Lot นี้ (${selectedMols.length} แหล่ง):</b> ${escHtml(selectedMols.join(' + '))}
+                  </div>
+                ` : ''}
               </div>
+          `;
+        })()}
 
               <!-- D1..D4 Inputs -->
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -7242,11 +7408,55 @@
     }
 
     function updateDistillationMolasses(val) {
+      updateDistillationMolassesRow(0, val);
+    }
+
+    function updateDistillationMolassesRow(idx, val) {
       const day = appState.days[appState.activeDate];
       if (!day.distillation) day.distillation = {};
-      day.distillation.molassesSupplier = val;
+      const cur = syncMolassesFields(day.distillation);
+      if (idx < 0 || idx >= cur.length) return;
+      if (cur.some((name, i) => i !== idx && name === val)) {
+        showToast('เลือกบริษัทกากน้ำตาลซ้ำ', `"${val}" ถูกเลือกไว้แล้วในแหล่งอื่นของ Lot นี้`, 'warning');
+        renderCurrentView();
+        return;
+      }
+      cur[idx] = val;
+      syncMolassesFields(day.distillation, cur);
       saveAppState();
-      showToast('บันทึกบริษัทกากน้ำตาลแล้ว', val, 'success');
+      renderCurrentView();
+      showToast('บันทึกแหล่งกากน้ำตาลแล้ว', formatMolassesSuppliers(cur), 'success');
+    }
+
+    function addDistillationMolassesRow() {
+      const day = appState.days[appState.activeDate];
+      if (!day.distillation) day.distillation = {};
+      const cur = syncMolassesFields(day.distillation);
+      const list = Array.isArray(appState.molassesSuppliers) && appState.molassesSuppliers.length
+        ? appState.molassesSuppliers
+        : DEFAULT_MOLASSES_SUPPLIERS;
+      const nextUnused = list.find((s) => !cur.includes(s.name));
+      if (!nextUnused) {
+        showToast('เลือกครบทุกบริษัทในระบบแล้ว', 'กด "+ เพิ่มชื่อบริษัทใหม่" หากต้องการเพิ่มแหล่งกากน้ำตาลเพิ่มเติม', 'warning');
+        return;
+      }
+      cur.push(nextUnused.name);
+      syncMolassesFields(day.distillation, cur);
+      saveAppState();
+      renderCurrentView();
+      showToast(`เพิ่มแหล่งกากน้ำตาลที่ ${cur.length} แล้ว`, nextUnused.name, 'success');
+    }
+
+    function removeDistillationMolassesRow(idx) {
+      const day = appState.days[appState.activeDate];
+      if (!day.distillation) return;
+      const cur = syncMolassesFields(day.distillation);
+      if (cur.length <= 1 || idx < 0 || idx >= cur.length) return;
+      const removed = cur.splice(idx, 1)[0];
+      syncMolassesFields(day.distillation, cur);
+      saveAppState();
+      renderCurrentView();
+      showToast('ลบแหล่งกากน้ำตาลออกจาก Lot แล้ว', removed, 'info');
     }
 
     function openAddMolassesSupplierModal() {
@@ -7283,14 +7493,23 @@
           appState.molassesSuppliers = structuredCloneSafe(DEFAULT_MOLASSES_SUPPLIERS);
         }
         const exists = appState.molassesSuppliers.find((s) => s.name.toLowerCase() === res.value.name.toLowerCase());
+        const targetName = exists ? exists.name : res.value.name;
         if (!exists) {
           appState.molassesSuppliers.push({ id: `mol-${Date.now()}`, name: res.value.name, note: res.value.note });
         }
         const day = appState.days[appState.activeDate];
-        if (day?.distillation) day.distillation.molassesSupplier = exists ? exists.name : res.value.name;
+        if (day?.distillation) {
+          const cur = syncMolassesFields(day.distillation);
+          if (cur.length > 1) {
+            if (!cur.includes(targetName)) cur.push(targetName);
+            syncMolassesFields(day.distillation, cur);
+          } else {
+            syncMolassesFields(day.distillation, [targetName]);
+          }
+        }
         saveAppState();
         renderCurrentView();
-        showToast('เพิ่มบริษัทกากน้ำตาลเรียบร้อย', res.value.name, 'success');
+        showToast('เพิ่มบริษัทกากน้ำตาลเรียบร้อย', targetName, 'success');
       });
     }
 
@@ -7343,13 +7562,19 @@
       s.name = newName;
       s.note = newNote;
       Object.values(appState.days).forEach((d) => {
-        if (d?.distillation?.molassesSupplier === oldName) {
-          d.distillation.molassesSupplier = newName;
+        if (d?.distillation) {
+          const cur = getMolassesSuppliersList(d.distillation);
+          if (cur.includes(oldName)) {
+            syncMolassesFields(d.distillation, cur.map((n) => (n === oldName ? newName : n)));
+          }
         }
       });
       Object.values(appState.tankLotHistory || {}).forEach((lh) => {
-        if (lh && lh.molassesSupplier === oldName) {
-          lh.molassesSupplier = newName;
+        if (lh) {
+          const cur = getMolassesSuppliersList(lh);
+          if (cur.includes(oldName)) {
+            syncMolassesFields(lh, cur.map((n) => (n === oldName ? newName : n)));
+          }
         }
       });
       saveAppState();
@@ -7361,10 +7586,14 @@
     function deleteMolassesSupplier(idx) {
       if (appState.molassesSuppliers.length <= 1) return;
       const removed = appState.molassesSuppliers.splice(idx, 1)[0];
-      const fallback = appState.molassesSuppliers[0]?.name || 'บมจ. น้ำตาลมิตรผล';
+      const fallback = getDefaultMolassesSupplierName();
       Object.values(appState.days).forEach((d) => {
-        if (d?.distillation?.molassesSupplier === removed?.name) {
-          d.distillation.molassesSupplier = fallback;
+        if (d?.distillation) {
+          const cur = getMolassesSuppliersList(d.distillation);
+          if (cur.includes(removed?.name)) {
+            const next = cur.filter((n) => n !== removed?.name);
+            syncMolassesFields(d.distillation, next.length ? next : [fallback]);
+          }
         }
       });
       saveAppState();
@@ -7626,7 +7855,7 @@
                     <td class="py-2 px-3 text-center font-bold whitespace-nowrap">${escHtml(tx.degree)}</td>
                     <td class="py-2 px-3 text-right font-bold tabular-nums text-[#1B3B2B] whitespace-nowrap">${fmtNum(tx.amount)}</td>
                     <td class="py-2 px-3 text-[#436152] whitespace-nowrap">${escHtml(tx.sapOrder)}</td>
-                    <td class="py-2 px-3 text-[#436152] whitespace-nowrap">${escHtml(tx.note)}</td>
+                    <td class="py-2 px-3 text-[#436152] min-w-[240px] max-w-[440px] whitespace-normal leading-snug">${escHtml(tx.note)}</td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -8047,12 +8276,23 @@
               </table>
             </div>
 
-            <div class="p-3 rounded-xl bg-amber-100/70 border border-amber-300 text-xs font-bold text-slate-900 flex flex-wrap items-center justify-between gap-2">
-              <span>D1 = ${fmtNum(day.distillation.d1)}</span>
-              <span>D2 = ${fmtNum(day.distillation.d2)}</span>
-              <span>D3 = ${fmtNum(day.distillation.d3)}</span>
-              <span>D4 = ${fmtNum(day.distillation.d4)}</span>
-              <span class="text-amber-900">รวมรับกลั่น = ${fmtNum(recon.distTotal)} L</span>
+            <div class="p-3 rounded-xl bg-amber-100/70 border border-amber-300 text-xs font-bold text-slate-900 space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span>D1 = ${fmtNum(day.distillation.d1)}</span>
+                <span>D2 = ${fmtNum(day.distillation.d2)}</span>
+                <span>D3 = ${fmtNum(day.distillation.d3)}</span>
+                <span>D4 = ${fmtNum(day.distillation.d4)}</span>
+                <span class="text-amber-900">รวมรับกลั่น = ${fmtNum(recon.distTotal)} L</span>
+              </div>
+              ${(() => {
+                const mList = getMolassesSuppliersList(day.distillation);
+                return `
+                  <div class="pt-1.5 border-t border-amber-300/80 text-[11px] font-semibold text-slate-800 flex flex-wrap items-center gap-1.5">
+                    <span class="font-bold text-[#9D115D]">บริษัทกากน้ำตาล${mList.length > 1 ? ` (ผสม ${mList.length} แหล่ง)` : ''}:</span>
+                    ${mList.map((m, i) => `<span class="px-2 py-0.5 rounded-md bg-white/85 border border-amber-400/70 text-[#1B3B2B] font-bold">${mList.length > 1 ? `${i + 1}. ` : ''}${escHtml(m)}</span>`).join('')}
+                  </div>
+                `;
+              })()}
             </div>
           </div>
 
@@ -8210,7 +8450,8 @@
       const dist = day.distillation || {};
       const distTargets = recon.distTargets || [];
       const distTargetLabel = distTargets.filter((dt) => Number(dt.amount) > 0).map((dt) => `${dt.tankId}(${fmtNum(dt.amount, 3)})`).join(', ') || '-';
-      const distMolTag = dist.molassesSupplier ? ` · ${dist.molassesSupplier}` : '';
+      const distMolList = getMolassesSuppliersList(dist);
+      const distMolTag = distMolList.length ? ` · กากน้ำตาล${distMolList.length > 1 ? ` (${distMolList.length} แหล่ง)` : ''}: ${formatMolassesSuppliers(distMolList)}` : '';
       const distVals = [Number(dist.d1) || 0, Number(dist.d2) || 0, Number(dist.d3) || 0, Number(dist.d4) || 0];
       const receiverRows = DISTILLATION_RECEIVERS.map((dr, i) => ({
         id: dr.id, sapLoc: dr.sapLoc, val: distVals[i], target: distTargetLabel + distMolTag
@@ -9049,7 +9290,8 @@
       const b113Rows = rows.filter((r) => r.building === 'b113');
       const dist = day.distillation || {};
       const distTargetDesc = (recon.distTargets || []).filter((dt) => Number(dt.amount) > 0).map((dt) => `${dt.tankId}:${fmtNum(dt.amount, 3)}`).join(', ');
-      const distMolTag = dist.molassesSupplier ? ` · กากน้ำตาล: ${dist.molassesSupplier}` : '';
+      const distMolList = getMolassesSuppliersList(dist);
+      const distMolTag = distMolList.length ? ` · กากน้ำตาล${distMolList.length > 1 ? ` (${distMolList.length} แหล่ง)` : ''}: ${formatMolassesSuppliers(distMolList)}` : '';
       const docNoDate = formatDocNoFromDate(recon.dateKey);
 
       const aoa = [];
@@ -9229,7 +9471,10 @@
           displayDate: formatThaiBeDate(dateKey, false),
           docNo: formatDocNoFromDate(dateKey),
           bottling: { prep1: { sapOrder: '-' }, prep2: { sapOrder: '-' } },
-          distillation: { molassesSupplier: (appState.molassesSuppliers && appState.molassesSuppliers[0]?.name) || 'บมจ. น้ำตาลมิตรผล' }
+          distillation: {
+            molassesSupplier: getDefaultMolassesSupplierName(),
+            molassesSuppliers: [getDefaultMolassesSupplierName()]
+          }
         };
         return {
           recon: { summary113: { colH: 0 } },
@@ -9378,22 +9623,25 @@
           const targets = normalizeDistillationTargets(dist);
           targets.forEach((dt) => {
             if ((Number(dt.amount) || 0) > 0 && (linkedAgingSet.size === 0 || linkedAgingSet.has(dt.tankId))) {
+              const recSuppliers = getMolassesSuppliersList(dist);
               matchedDistRecords.push({
                 dateKey: dKey,
                 displayDate: dObj.displayDate || formatThaiBeDate(dKey, false),
                 tankId: dt.tankId,
                 amount: Number(dt.amount),
-                supplier: dist.molassesSupplier || 'บมจ. น้ำตาลมิตรผล'
+                suppliers: recSuppliers,
+                supplier: formatMolassesSuppliers(recSuppliers)
               });
             }
           });
         }
 
-        const primaryMolassesSupplier = matchedDistRecords[0]?.supplier
-          || priorInfo.molassesSupplier
-          || day.distillation?.molassesSupplier
-          || (appState.molassesSuppliers && appState.molassesSuppliers[0]?.name)
-          || 'บมจ. น้ำตาลมิตรผล';
+        const primarySuppliers = (matchedDistRecords[0]?.suppliers && matchedDistRecords[0].suppliers.length)
+          ? matchedDistRecords[0].suppliers
+          : ((priorInfo?.molassesSuppliers?.length || priorInfo?.molassesSupplier)
+            ? getMolassesSuppliersList(priorInfo)
+            : getMolassesSuppliersList(day.distillation));
+        const primaryMolassesSupplier = formatMolassesSuppliers(primarySuppliers);
 
         return {
           tankId,
@@ -9408,6 +9656,7 @@
           transfers70Info,
           molassesInfo: {
             primarySupplier: primaryMolassesSupplier,
+            primarySuppliers,
             matchedRecords: matchedDistRecords,
             agingTanks: [...linkedAgingSet]
           }
@@ -9481,6 +9730,8 @@
             s.lineage.minus1Tank111, s.lineage.plus1Tank111,
             s.lineage.priorInfo.batchRange, s.lineage.priorInfo.source70Tanks, s.lineage.priorInfo.agingSource70,
             s.lineage.molassesInfo?.primarySupplier || '',
+            ...(s.lineage.molassesInfo?.primarySuppliers || []),
+            ...(s.lineage.molassesInfo?.matchedRecords || []).map((mr) => mr.supplier || ''),
             ...s.lineage.matchingBatches.map((mb) => `${mb.batchNo} ${mb.blendingId} ${mb.sapOrder} ${mb.source70Tank} ${mb.vessel}`)
           ])
         ].join(' ').toLowerCase();
@@ -9495,9 +9746,10 @@
       // Determine primary matched source for the top summary infographic banner
       const firstLine = filteredLines[0] || traceData.linesWithSources[0];
       const activeSource = firstLine?.sourcesFrom111?.find((s) => s.isTimeMatched) || firstLine?.sourcesFrom111?.[0] || null;
-      const activeMolasses = activeSource?.lineage?.molassesInfo?.primarySupplier
-        || traceData.day.distillation?.molassesSupplier
-        || 'บมจ. น้ำตาลมิตรผล';
+      const activeMolassesList = (activeSource?.lineage?.molassesInfo?.primarySuppliers && activeSource.lineage.molassesInfo.primarySuppliers.length)
+        ? activeSource.lineage.molassesInfo.primarySuppliers
+        : getMolassesSuppliersList(traceData.day.distillation);
+      const activeMolasses = formatMolassesSuppliers(activeMolassesList);
       const activeDistRec = activeSource?.lineage?.molassesInfo?.matchedRecords?.[0] || null;
 
       el.innerHTML = `
@@ -9669,7 +9921,22 @@
                 </div>
                 <div>
                   <div class="text-sm font-bold text-[#436152]">ต้นทางหอกลั่น D1–D4 (109/1–109/4)</div>
-                  <div class="text-base sm:text-lg font-extrabold text-[#B8166F] mt-0.5 leading-snug">${escHtml(activeSource ? activeMolasses : (traceData.noRecord ? '-' : activeMolasses))}</div>
+                  ${(() => {
+                    if (!activeSource && traceData.noRecord) {
+                      return `<div class="text-base sm:text-lg font-extrabold text-[#B8166F] mt-0.5 leading-snug">-</div>`;
+                    }
+                    if (activeMolassesList.length <= 1) {
+                      return `<div class="text-base sm:text-lg font-extrabold text-[#B8166F] mt-0.5 leading-snug">${escHtml(activeMolasses)}</div>`;
+                    }
+                    return `
+                      <div class="mt-1 space-y-1">
+                        <span class="badge-single-line px-2 py-0.5 rounded-full bg-[#FF3EA5] text-white text-[11px] font-bold">ผสม ${activeMolassesList.length} แหล่ง</span>
+                        <div class="flex flex-wrap gap-1">
+                          ${activeMolassesList.map((m, i) => `<span class="px-2 py-0.5 rounded-lg bg-white/95 border border-[#FF3EA5]/40 text-xs font-extrabold text-[#B8166F] leading-snug">${i + 1}. ${escHtml(m)}</span>`).join('')}
+                        </div>
+                      </div>
+                    `;
+                  })()}
                   <div class="text-xs sm:text-sm text-[#1B3B2B] mt-1.5 bg-white/80 px-2.5 py-1.5 rounded-lg leading-relaxed font-semibold">
                     ${activeDistRec
           ? `รับกลั่นลง <b>${escHtml(activeDistRec.tankId)}</b> (${fmtNum(activeDistRec.amount)} L · ${escHtml(activeDistRec.displayDate)})`
@@ -9812,7 +10079,22 @@
                               <div class="text-xs font-extrabold text-[#FFE3F2]">ขั้นที่ 5 · กากน้ำตาล (D1–D4)</div>
                               <i data-lucide="factory" class="w-4 h-4 text-[#FF3EA5]"></i>
                             </div>
-                            <div class="text-sm font-extrabold text-[#FF66B8] leading-snug">${escHtml(lin.molassesInfo?.primarySupplier || 'บมจ. น้ำตาลมิตรผล')}</div>
+                            ${(() => {
+                              const pList = (lin.molassesInfo?.primarySuppliers && lin.molassesInfo.primarySuppliers.length)
+                                ? lin.molassesInfo.primarySuppliers
+                                : getMolassesSuppliersList({ molassesSupplier: lin.molassesInfo?.primarySupplier });
+                              if (pList.length <= 1) {
+                                return `<div class="text-sm font-extrabold text-[#FF66B8] leading-snug">${escHtml(pList[0] || getDefaultMolassesSupplierName())}</div>`;
+                              }
+                              return `
+                                <div class="space-y-1">
+                                  <span class="badge-single-line px-2 py-0.5 rounded-full bg-[#FF3EA5]/25 text-[#FFE3F2] border border-[#FF3EA5]/50 text-[11px] font-bold">ผสม ${pList.length} แหล่ง</span>
+                                  <div class="space-y-0.5">
+                                    ${pList.map((m, i) => `<div class="text-xs font-extrabold text-[#FF66B8] leading-snug">${i + 1}. ${escHtml(m)}</div>`).join('')}
+                                  </div>
+                                </div>
+                              `;
+                            })()}
                             <div class="p-2 rounded-xl bg-white/10 text-[11px] space-y-0.5 text-[#E4EFE8]">
                               <div class="font-bold text-[#FFFDF7]">ประวัติรับกลั่น 70° ที่เชื่อมโยง:</div>
                               ${(lin.molassesInfo?.matchedRecords || []).length > 0
@@ -9946,18 +10228,17 @@
               <label class="block font-bold text-[#1B3B2B] mb-1">ถังโรงบ่ม 70° ต้นทางที่โอนมา</label>
               <input id="lot-hist-aging" class="field-input text-xs" value="${escHtml(info.agingSource70 || '')}" />
             </div>
-            <div>
-              <label class="block font-bold text-[#B8166F] mb-1">บริษัทกากน้ำตาลต้นทาง</label>
-              <select id="lot-hist-molasses" class="field-input text-xs font-bold">
-                ${(() => {
-                  const curM = info.molassesSupplier || suppliers[0]?.name || 'บมจ. น้ำตาลมิตรผล';
-                  const hasCurM = suppliers.some((s) => s.name === curM);
-                  return [
-                    ...(!hasCurM && curM ? [`<option value="${escHtml(curM)}" selected>${escHtml(curM)}</option>`] : []),
-                    ...suppliers.map((s) => `<option value="${escHtml(s.name)}" ${curM === s.name ? 'selected' : ''}>${escHtml(s.name)}</option>`)
-                  ].join('');
-                })()}
-              </select>
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <label for="lot-hist-molasses" class="block font-bold text-[#B8166F]">บริษัทกากน้ำตาลต้นทาง (เพิ่มได้หลายแหล่ง)</label>
+                <button type="button" id="btn-add-lot-molasses-row" onclick="addLotHistoryMolassesRow()"
+                  class="btn-pill bg-[#FF3EA5] hover:bg-[#E0248B] text-white px-2.5 py-0.5 text-[11px]">
+                  + เพิ่มแหล่งกากน้ำตาล
+                </button>
+              </div>
+              <div id="lot-hist-molasses-list" class="space-y-1.5">
+                ${renderLotHistoryMolassesRowsHtml(getMolassesSuppliersList(info), suppliers)}
+              </div>
             </div>
             <div>
               <label class="block font-bold text-[#1B3B2B] mb-1">หมายเหตุการบ่ม / ผลตรวจ Lab</label>
@@ -9969,25 +10250,92 @@
         confirmButtonText: 'บันทึกข้อมูลการสอบกลับ',
         cancelButtonText: 'ยกเลิก',
         confirmButtonColor: '#FF3EA5',
-        preConfirm: () => ({
-          tankId: document.getElementById('lot-hist-tank').value,
-          blendDate: document.getElementById('lot-hist-date').value.trim(),
-          batchRange: document.getElementById('lot-hist-batch').value.trim(),
-          sapOrders: document.getElementById('lot-hist-sap').value.trim(),
-          source70Tanks: document.getElementById('lot-hist-70').value.trim(),
-          agingSource70: document.getElementById('lot-hist-aging').value.trim(),
-          molassesSupplier: document.getElementById('lot-hist-molasses').value,
-          note: document.getElementById('lot-hist-note').value.trim()
-        })
+        preConfirm: () => {
+          const picked = [];
+          document.querySelectorAll('#lot-hist-molasses-list select[data-lot-mol-select]').forEach((sel) => {
+            const v = (sel.value || '').trim();
+            if (v && !picked.includes(v)) picked.push(v);
+          });
+          if (picked.length === 0) picked.push(getDefaultMolassesSupplierName());
+          return {
+            tankId: document.getElementById('lot-hist-tank').value,
+            blendDate: document.getElementById('lot-hist-date').value.trim(),
+            batchRange: document.getElementById('lot-hist-batch').value.trim(),
+            sapOrders: document.getElementById('lot-hist-sap').value.trim(),
+            source70Tanks: document.getElementById('lot-hist-70').value.trim(),
+            agingSource70: document.getElementById('lot-hist-aging').value.trim(),
+            molassesSuppliers: picked,
+            molassesSupplier: formatMolassesSuppliers(picked),
+            note: document.getElementById('lot-hist-note').value.trim()
+          };
+        }
       }).then((res) => {
         if (res.isConfirmed && res.value) {
           if (!appState.tankLotHistory) appState.tankLotHistory = structuredCloneSafe(DEFAULT_TANK_LOT_HISTORY);
           appState.tankLotHistory[res.value.tankId] = res.value;
           saveAppState();
           renderCurrentView();
-          showToast(`อัปเดตข้อมูล Lot ถัง ${res.value.tankId} สำเร็จ`, res.value.batchRange, 'success');
+          showToast(`อัปเดตข้อมูล Lot ถัง ${res.value.tankId} สำเร็จ`, res.value.molassesSupplier || res.value.batchRange, 'success');
         }
       });
+    }
+
+    function renderLotHistoryMolassesRowsHtml(selectedList, suppliersList) {
+      const suppliers = Array.isArray(suppliersList) && suppliersList.length
+        ? suppliersList
+        : ((Array.isArray(appState.molassesSuppliers) && appState.molassesSuppliers.length) ? appState.molassesSuppliers : DEFAULT_MOLASSES_SUPPLIERS);
+      const list = Array.isArray(selectedList) && selectedList.length ? selectedList : [getDefaultMolassesSupplierName()];
+      return list.map((curM, idx) => {
+        const hasCurM = suppliers.some((s) => s.name === curM);
+        const opts = [
+          ...(!hasCurM && curM ? [`<option value="${escHtml(curM)}" selected>${escHtml(curM)}</option>`] : []),
+          ...suppliers.map((s) => `<option value="${escHtml(s.name)}" ${curM === s.name ? 'selected' : ''}>${escHtml(s.name)}</option>`)
+        ].join('');
+        return `
+          <div class="flex items-center gap-1.5">
+            <span class="px-2 py-1 rounded-lg bg-[#EFE6D1]/70 text-[#1B3B2B] font-bold text-[11px] shrink-0">แหล่ง ${idx + 1}</span>
+            <select ${idx === 0 ? 'id="lot-hist-molasses"' : ''} data-lot-mol-select="${idx}" class="field-input text-xs font-bold flex-1">${opts}</select>
+            ${list.length > 1 ? `
+              <button type="button" onclick="removeLotHistoryMolassesRow(${idx})" title="ลบแหล่งกากน้ำตาลนี้"
+                class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs shrink-0">×</button>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function getLotHistoryModalSelectedMolasses() {
+      const vals = [];
+      document.querySelectorAll('#lot-hist-molasses-list select[data-lot-mol-select]').forEach((sel) => {
+        const v = (sel.value || '').trim();
+        if (v) vals.push(v);
+      });
+      return vals.length ? vals : [getDefaultMolassesSupplierName()];
+    }
+
+    function addLotHistoryMolassesRow() {
+      const box = document.getElementById('lot-hist-molasses-list');
+      if (!box) return;
+      const cur = getLotHistoryModalSelectedMolasses();
+      const suppliers = Array.isArray(appState.molassesSuppliers) && appState.molassesSuppliers.length
+        ? appState.molassesSuppliers
+        : DEFAULT_MOLASSES_SUPPLIERS;
+      const nextUnused = suppliers.find((s) => !cur.includes(s.name));
+      if (!nextUnused) {
+        showToast('เลือกครบทุกบริษัทในระบบแล้ว', 'สามารถเพิ่มบริษัทกากน้ำตาลใหม่ได้ที่หน้ากรอกข้อมูลข้อ 4.1', 'warning');
+        return;
+      }
+      cur.push(nextUnused.name);
+      box.innerHTML = renderLotHistoryMolassesRowsHtml(cur, suppliers);
+    }
+
+    function removeLotHistoryMolassesRow(idx) {
+      const box = document.getElementById('lot-hist-molasses-list');
+      if (!box) return;
+      const cur = getLotHistoryModalSelectedMolasses();
+      if (cur.length <= 1 || idx < 0 || idx >= cur.length) return;
+      cur.splice(idx, 1);
+      box.innerHTML = renderLotHistoryMolassesRowsHtml(cur);
     }
 
     function populateLotHistoryModalFields(tankId) {
@@ -10005,16 +10353,9 @@
       document.getElementById('lot-hist-sap').value = info.sapOrders || '';
       document.getElementById('lot-hist-70').value = info.source70Tanks || '';
       document.getElementById('lot-hist-aging').value = info.agingSource70 || '';
-      const molSel = document.getElementById('lot-hist-molasses');
-      if (molSel) {
-        const molVal = info.molassesSupplier || 'บมจ. น้ำตาลมิตรผล';
-        if (molVal && !Array.from(molSel.options).some((o) => o.value === molVal)) {
-          const opt = document.createElement('option');
-          opt.value = molVal;
-          opt.textContent = molVal;
-          molSel.insertBefore(opt, molSel.firstChild);
-        }
-        molSel.value = molVal;
+      const box = document.getElementById('lot-hist-molasses-list');
+      if (box) {
+        box.innerHTML = renderLotHistoryMolassesRowsHtml(getMolassesSuppliersList(info));
       }
       document.getElementById('lot-hist-note').value = info.note || '';
     }
